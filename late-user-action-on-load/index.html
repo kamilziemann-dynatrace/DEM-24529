@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Late user action on page load</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; background: #f5f5f5; color: #333; }
+        #status { margin: 16px 0; padding: 10px 14px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+        #bar { height: 10px; background: #1565c0; width: 0; }
+        #results { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 8px 14px; min-height: 40px; font-size: 14px; }
+        .row { padding: 3px 0; border-bottom: 1px solid #eee; }
+        .box { background: #fff8e1; border: 1px solid #ffe082; border-radius: 6px; padding: 10px 14px; font-size: 14px; margin-top: 24px; }
+        code { background: #eee; padding: 1px 4px; border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <h1>Late user action on page load</h1>
+    <p>Same as the click page, but everything starts as soon as the page opens. One step is enough.</p>
+
+    <div id="status">Loading...</div>
+    <div id="bar"></div>
+    <div id="results"></div>
+
+    <div class="box">
+        <strong>What happens after the page opens</strong>
+        <ol>
+            <li>One request to <code>fixtures/results.json</code> starts right away. Wait for network can end shortly after it is answered.</li>
+            <li>The page changes every 50 ms until the render time is over, with no further request. The user action stays open.</li>
+        </ol>
+        Render time: <code>?duration=4000</code> (milliseconds, default 4000).
+    </div>
+
+    <script>
+        var duration = parseInt(new URLSearchParams(location.search).get('duration'), 10) || 4000;
+        var STEP_MS = 50;
+        var started = Date.now();
+
+        function el(id) { return document.getElementById(id); }
+
+        function start() {
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', 'fixtures/results.json?ts=' + started, true);
+            xhr.onload = function () {
+                el('status').textContent = 'Response received, rendering results...';
+            };
+            xhr.send();
+
+            // DOM changes only: no further request until the end.
+            var timer = setInterval(function () {
+                var elapsed = Date.now() - started;
+                el('bar').style.width = Math.min(100, (elapsed / duration) * 100) + '%';
+                var row = document.createElement('div');
+                row.className = 'row';
+                row.textContent = 'Result ' + (el('results').children.length + 1) + ' at ' + elapsed + ' ms';
+                el('results').appendChild(row);
+                if (elapsed >= duration) {
+                    clearInterval(timer);
+                    el('status').textContent = 'Done after ' + elapsed + ' ms.';
+                }
+            }, STEP_MS);
+        }
+
+        start();
+    </script>
+</body>
+</html>
