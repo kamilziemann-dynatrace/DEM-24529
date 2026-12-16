@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pending resource</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; background: #f5f5f5; color: #333; }
+        button { font-size: 16px; padding: 10px 18px; margin-right: 8px; cursor: pointer; }
+        #status { margin: 16px 0; padding: 10px 14px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+        .box { background: #fff8e1; border: 1px solid #ffe082; border-radius: 6px; padding: 10px 14px; font-size: 14px; margin-top: 24px; }
+        code { background: #eee; padding: 1px 4px; border-radius: 3px; }
+        img { display: none; }
+    </style>
+</head>
+<body>
+    <h1>Pending resource</h1>
+    <p>A click starts one quick request and one slow image. The page then stays quiet, so the user action ends long before the image does.</p>
+
+    <div>
+        <button id="load">Load</button>
+        <button id="next">Next</button>
+    </div>
+    <div id="status">Ready.</div>
+    <div id="slot"></div>
+
+    <div class="box">
+        <strong>What happens after the click</strong>
+        <ol>
+            <li>0 ms: a quick request to <code>fixtures/results.json</code> starts. It opens the user action.</li>
+            <li>0 ms: a slow image starts (<code>httpbin.org/delay</code>, answered after the chosen delay).</li>
+            <li>2.5 s, with <code>kind=xhr</code> or <code>kind=both</code>: a slow request starts, after the user action has ended.</li>
+            <li>~0.1 s: the page is quiet. An image counts for the user action only once it has finished, so the user action ends.</li>
+            <li>After the delay: the image finishes and the status changes.</li>
+        </ol>
+        Delay in seconds: <code>?delay=8</code> (default 8, httpbin allows up to 10).
+        What is slow: <code>?kind=image</code> (default), <code>?kind=xhr</code> or <code>?kind=both</code>.
+        The server answers with JSON, so the browser fires an image error event when it is done. The request still counts as a finished resource.
+    </div>
+
+    <script>
+        var params = new URLSearchParams(location.search);
+        var delay = Math.min(10, parseInt(params.get('delay'), 10) || 8);
+        var kind = params.get('kind') || 'image'; // image | xhr | both
+        var XHR_START_MS = 2500;
+
+        function el(id) { return document.getElementById(id); }
+
+        el('load').addEventListener('click', function () {
+            var started = Date.now();
+            el('status').textContent = 'Loading...';
+
+            // Must start within 30 ms of the click, otherwise no user action opens.
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', 'fixtures/results.json?ts=' + started, true);
+            xhr.send();
+
+            var done = function (what) {
+                return function () {
+                    el('status').textContent = what + ' finished after ' + (Date.now() - started) + ' ms.';
+                };
+            };
+
+            if (kind === 'image' || kind === 'both') {
+                var img = document.createElement('img');
+                img.onload = done('Image');
+                img.onerror = done('Image');
+                img.src = 'https://httpbin.org/delay/' + delay + '?img=' + started;
+                el('slot').appendChild(img);
+            }
+
+            // Starts after the user action has ended, so it does not open or extend one.
+            if (kind === 'xhr' || kind === 'both') {
+                setTimeout(function () {
+                    var slow = new XMLHttpRequest();
+                    slow.open('GET', 'https://httpbin.org/delay/' + delay + '?xhr=' + started, true);
+                    slow.onloadend = done('Slow request');
+                    slow.send();
+                }, XHR_START_MS);
+            }
+        });
+
+        // Does nothing on purpose: gives the monitor a following step.
+        el('next').addEventListener('click', function () {
+            el('status').textContent = el('status').textContent + ' Next clicked.';
+        });
+    </script>
+</body>
+</html>
